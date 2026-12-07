@@ -4994,6 +4994,37 @@ function recoveryBox() {
   w.append(b);
   return w;
 }
+// ---- X Wallet: a key that links the X Wallet app to this profile
+const WAL = { key: '', armed: 0, info: null, asked: false };
+function walletBox() {
+  const w = el('div', 'cc-recov');
+  if (!WAL.asked) { WAL.asked = true; onlineCall('walletInfo').then((i) => { WAL.info = i; renderOnline(); }).catch(() => {}); }
+  if (WAL.key) {
+    w.classList.add('cc-recov-open');
+    const c = el('code', null, WAL.key);
+    const cp = el('button', 'cc-sbtn', 'Copy');
+    cp.addEventListener('click', () => { try { navigator.clipboard.writeText(WAL.key); cp.textContent = 'Copied ✓'; } catch { toast('Select the key and press Ctrl+C'); } });
+    const row = el('div', 'cc-recrow');
+    row.append(c, cp);
+    const hide = el('button', 'cc-sbtn cc-ghostbtn', 'Hide');
+    hide.addEventListener('click', () => { WAL.key = ''; renderOnline(); });
+    w.append(el('b', null, '💼 Your X Wallet key'), row,
+      note('Paste it into X Wallet (shown only now). Anyone with this key can see your things and trade them — don\'t share it. A new key logs out every X Wallet.'), hide);
+    return w;
+  }
+  const n = WAL.info ? Number(WAL.info.wallets) || 0 : 0;
+  const b = el('button', 'cc-sbtn cc-ghostbtn', n ? '💼 X Wallet · ' + n + ' linked' : '💼 Link X Wallet');
+  b.title = 'Make a key for the X Wallet app (gifts, tickets, trades)';
+  b.addEventListener('click', async () => {
+    if (n && Date.now() - WAL.armed > 4000) { WAL.armed = Date.now(); b.textContent = 'New key? (logs out ' + n + ' wallet' + (n > 1 ? 's' : '') + ')'; b.classList.add('cc-armed'); return; }
+    b.textContent = '…';
+    try { WAL.key = await onlineCall('walletKey'); WAL.info = { wallets: 0 }; }
+    catch (e) { toast(/scx_wallet_new_key|function/i.test(e.message) ? 'Run supabase-xwallet.sql in Supabase first' : e.message); }
+    renderOnline();
+  });
+  w.append(b);
+  return w;
+}
 function restoreForm(box) {
   const code = el('input', 'cc-text');
   code.placeholder = 'SCX-XXXXX-XXXXX-XXXXX-XXXXX';
@@ -5677,7 +5708,7 @@ function renderOnlineInto(box) {
   box.append(me);
   const row = el('div', 'cc-btnrow');
   row.append(wideBtn('My profile', () => openProfile(ON.uid), 'cc-ghost'), wideBtn('Edit', () => { ON.editing = true; renderOnline(); }, 'cc-ghost'));
-  box.append(row, recoveryBox(), toggleRow('Show me online', () => S.online.show, (v) => { S.online.show = v; saveAll(); onlineHeartbeat(); renderOnline(); }));
+  box.append(row, recoveryBox(), walletBox(), toggleRow('Show me online', () => S.online.show, (v) => { S.online.show = v; saveAll(); onlineHeartbeat(); renderOnline(); }));
   if (ON.err) box.append(el('div', 'cc-status', ON.err));
 
   // online now

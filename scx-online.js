@@ -293,6 +293,10 @@ class ScxOnline {
       case 'transferGift':
         if (!id) throw new Error('Pick who gets it');
         return this.rest('POST', 'rpc/scx_transfer_gift', { gift: Number(req.gift), target: id, note: clip(req.note, 200), anon: !!req.anon });
+      case 'walletKey':
+        return this.rest('POST', 'rpc/scx_wallet_new_key', {});
+      case 'walletInfo':
+        return this.rest('POST', 'rpc/scx_wallet_info', {});
       case 'recoveryCode':
         return this.rest('POST', 'rpc/scx_make_recovery_code', {});
       case 'recover': {

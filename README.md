@@ -5,7 +5,7 @@
 <p align="center">
   <a href="../../releases/latest"><img src="https://img.shields.io/badge/Download_for_Windows-ff5500?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows"></a>
   &nbsp;
-  <img src="https://img.shields.io/badge/version-2.8.1-1a1a1f?style=for-the-badge" alt="v2.8.1">
+  <img src="https://img.shields.io/badge/version-2.9.0-1a1a1f?style=for-the-badge" alt="v2.9.0">
   <img src="https://img.shields.io/badge/price-free-1a1a1f?style=for-the-badge" alt="free">
 </p>
 
@@ -139,13 +139,15 @@ Or just double-click **build.bat**. The `.exe` files appear in `dist/`.
 **Own server (optional).** SCX Online runs on [Supabase](https://supabase.com) — the free plan is enough.
 Run these once in *Supabase → SQL Editor*, in this order:
 
-`supabase-v1.7.sql` → `v1.8` → `v1.9` → `v2.0` → `v2.1` → `v2.2` → `v2.3` → `v2.6` → `v2.7` → `v2.8` → `v2.9`
+`supabase-v1.7.sql` → `v1.8` → `v1.9` → `v2.0` → `v2.1` → `v2.2` → `v2.3` → `v2.6` → `v2.7` → `v2.8` → `v2.9` → `supabase-xwallet.sql`
 
 </details>
 
 <br>
 
 ## 🆕 What's new
+
+**v2.9.0** — 💼 **X Wallet** support: Online → *Link X Wallet* gives you a key for the new X Wallet app (your gifts, tickets, tags & frames, plus trades with other people).
 
 **v2.8.1** — Studio fixes: buttons light up right away, fades always work, tap tempo shows the count, and Effects tell you if they reach the sound.
 
