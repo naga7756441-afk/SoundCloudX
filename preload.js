@@ -48,11 +48,13 @@ const S = {
   online: loadJSON('ccx_online', { show: true }),
   upd: loadJSON('ccx_upd', { auto: true }),
   tk: loadJSON('ccx_tk', { show: true, anim: true }),
+  page: loadJSON('ccx_page', { hideArtist: false, tint: true }),
 };
 const saveAll = () => {
   saveJSON('ccx_viz', S.viz);
   saveJSON('ccx_upd', S.upd);
   saveJSON('ccx_tk', S.tk);
+  saveJSON('ccx_page', S.page);
   saveJSON('ccx_mini', S.mini);
   saveJSON('ccx_boost', S.boost);
   saveJSON('ccx_theme', S.theme);
@@ -322,6 +324,11 @@ function buildVisualTab() {
   );
 
   t.append(
+    sectionTitle('SoundCloud page'),
+    toggleRow('Theme colors on the new SoundCloud parts', () => S.page.tint, (v) => { S.page.tint = v; saveAll(); pageFix(true); refreshPanel(); }),
+    note('"Your likes", "Trending by genre" and the dark boxes of the new SoundCloud design get your theme color and glass.'),
+    toggleRow('Hide the Artist tools box', () => S.page.hideArtist, (v) => { S.page.hideArtist = v; saveAll(); pageFix(true); refreshPanel(); }),
+    note('The "Hey …, you got … plays" / Insights / Artist tools box on the right of Home.'),
     sectionTitle('Animations'),
     toggleRow('Repost animation', () => S.fx.repost, (v) => { S.fx.repost = v; saveAll(); refreshPanel(); }),
     toggleRow('Like animation', () => S.fx.like, (v) => { S.fx.like = v; saveAll(); refreshPanel(); })
@@ -1193,6 +1200,7 @@ function barCSS() {
 function applyCSS() {
   ipcRenderer.send('css', { key: 'ccx', css: themeCSS() + barCSS() });
   document.documentElement.style.setProperty('--ccx-accent', accentColor());
+  if (typeof pageFix === 'function') setTimeout(() => { document.querySelectorAll('.ccx-tint').forEach((e) => e.classList.remove('ccx-tint')); try { pageFix(true); } catch {} }, 0);
   applyBgVars();
   applyMenu();
   applySceneTint();
@@ -2054,6 +2062,156 @@ const reactObs = new MutationObserver((list) => {
   }
 });
 // the page is still empty when SCX starts → watch it once it exists
+// ================================================================ the new SoundCloud design (Dec 2026)
+// SoundCloud changes class names often, so the new parts are found by their TEXT and their COLORS
+// and get our own classes: ccx-solid (black boxes → glass), ccx-tint (orange / pink parts → theme color),
+// ccx-artistbox (Artist tools box, can be hidden), ccx-minibtn (small black buttons).
+function cssRgb(str) {
+  const m = /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?/.exec(str || '');
+  return m ? { r: +m[1], g: +m[2], b: +m[3], a: m[4] == null ? 1 : +m[4] } : null;
+}
+function rgbHsl(c) {
+  const r = c.r / 255, g = c.g / 255, b = c.b / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, l = (mx + mn) / 2;
+  let h = 0;
+  if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return { h: (h * 60 + 360) % 360, s: d ? d / (1 - Math.abs(2 * l - 1)) : 0, l };
+}
+const PAGE = { dirty: true, last: 0 };
+const pageObs = new MutationObserver(() => { PAGE.dirty = true; });
+(function watchPage() {
+  if (!document.body) return setTimeout(watchPage, 200);
+  pageObs.observe(document.body, { childList: true, subtree: true });
+})();
+// the element whose OWN text is exactly this (a heading, a label)
+function byText(root, re) {
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) {
+    if (re.test(n.nodeValue.trim()) && n.parentElement && !n.parentElement.closest('#cc-panel, #cc-store, #cc-studio')) return n.parentElement;
+  }
+  return null;
+}
+function hslRgb(h, s, l) {
+  const k = (n) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+  const f = (n) => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)))));
+  return [f(0), f(8), f(4)];
+}
+const bgImg = (el) => el.dataset.ccxBg || getComputedStyle(el).backgroundImage;
+// the first color that is really colorful (orange, pink …) in a background
+function colorOf(el) {
+  const cs = getComputedStyle(el);
+  const list = [];
+  const bc = cssRgb(cs.backgroundColor);
+  if (bc && bc.a > 0.2) list.push(bc);
+  (bgImg(el).match(/rgba?\([^)]+\)/g) || []).forEach((x) => { const c = cssRgb(x); if (c && c.a > 0.2) list.push(c); });
+  const fg = cssRgb(cs.color); if (fg) list.push(fg);
+  const bd = cssRgb(cs.borderTopColor); if (bd && parseFloat(cs.borderTopWidth) > 0) list.push(bd);
+  return list.map(rgbHsl).find((h) => h.s > 0.35 && h.l > 0.12 && h.l < 0.9) || null;
+}
+// turn the colors of an element from its own hue to the theme hue (white / grey / black stay the same)
+function tintEl(el, base) {
+  const a = hexHue(accentColor());
+  let dh = a.h - base.h;
+  if (dh > 180) dh -= 360;
+  if (dh < -180) dh += 360;
+  const sat = Math.max(0, Math.min(1.6, (a.s || 0) / Math.max(0.2, base.s)));
+  el.classList.add('ccx-tint');
+  el.style.setProperty('--ccx-tf', `hue-rotate(${Math.round(dh)}deg) saturate(${sat.toFixed(2)})`);
+}
+// a colored glow / gradient with pictures inside: change only the colors of the gradient itself
+function recolorBg(el) {
+  const orig = el.dataset.ccxBg || getComputedStyle(el).backgroundImage;
+  if (!/rgba?\(/.test(orig)) return;
+  el.dataset.ccxBg = orig;
+  const a = hexHue(accentColor());
+  const out = orig.replace(/rgba?\([^)]+\)/g, (x) => {
+    const c = cssRgb(x);
+    if (!c) return x;
+    const h = rgbHsl(c);
+    if (h.s < 0.2) return x;
+    const [r, g, b] = hslRgb(a.h, Math.min(1, h.s * Math.max(0.15, a.s || 0)), h.l);
+    return `rgba(${r}, ${g}, ${b}, ${c.a})`;
+  });
+  el.style.setProperty('background-image', out, 'important');
+  el.classList.add('ccx-recolor');
+}
+function pageFix(force) {
+  if (!S.page.tint) document.querySelectorAll('.ccx-recolor').forEach((e) => { e.style.removeProperty('background-image'); e.classList.remove('ccx-recolor'); });
+  const root = document.documentElement;
+  root.classList.toggle('ccx-hide-artist', !!S.page.hideArtist);
+  root.classList.toggle('ccx-pagetint', !!S.page.tint);
+  if (!document.body) return;
+  if (!force && !PAGE.dirty && Date.now() - PAGE.last < 8000) return;
+  PAGE.dirty = false;
+  PAGE.last = Date.now();
+  const main = document.querySelector('.l-container.l-content, #content, main') || document.body;
+  // 1) black boxes behind the page → glass (only big ones)
+  const ourGlass = main.matches('.l-container.l-content'); // SCX already puts glass on this one
+  let top = !ourGlass;
+  const solid = (el) => {
+    if (el.classList.contains('ccx-solid') || el.offsetWidth < 260 || el.offsetHeight < 120) return;
+    const c = cssRgb(getComputedStyle(el).backgroundColor);
+    if (c && c.a > 0.85 && c.r + c.g + c.b < 120) { el.classList.add('ccx-solid'); if (top) { el.classList.add('ccx-solid-top'); top = false; } }
+  };
+  for (let el = main; el && el !== document.body; el = el.parentElement) solid(el);
+  const q = [[main, 0]];
+  while (q.length) {
+    const [el, d] = q.shift();
+    if (d > 6) continue;
+    for (const ch of el.children) { if (ch.offsetWidth >= 260) { solid(ch); q.push([ch, d + 1]); } }
+  }
+  // 2) "Your likes" banner (orange) → theme color
+  const likes = byText(main, /^your likes$/i);
+  if (likes) {
+    let box = likes;
+    for (let i = 0; i < 6 && box.parentElement; i++) { const c = colorOf(box); if (c && box.offsetWidth > 200) break; box = box.parentElement; }
+    const c = colorOf(box);
+    if (c && S.page.tint) tintEl(box, c);
+  }
+  // 3) "Trending by genre": the chosen genre (pink) + the colored glow behind the songs → theme color
+  const tr = byText(main, /^trending by genre$/i);
+  if (tr) {
+    let sec = tr.parentElement;
+    for (let i = 0; i < 6 && sec && sec.querySelectorAll('a, button').length < 8; i++) sec = sec.parentElement;
+    if (sec) {
+      // only the part right under the heading (the section box can also hold other parts of the page)
+      const top = tr.getBoundingClientRect().top;
+      sec.querySelectorAll('a, button, li, div, span').forEach((el) => {
+        const y = el.getBoundingClientRect().top;
+        if (y < top || y > top + 700 || el.contains(tr)) return;
+        if (el.children.length > 3 && !/gradient/.test(getComputedStyle(el).backgroundImage)) return;
+        const c = colorOf(el);
+        if (!c) return;
+        const leaf = el.children.length === 0 || el.offsetHeight < 60;
+        if (!S.page.tint) return;
+        if (/gradient/.test(bgImg(el)) && el.children.length) recolorBg(el); // keep the covers inside as they are
+        else if (leaf) tintEl(el, c);
+      });
+    }
+  }
+  // 4) the "Hey …, you got … plays" / Insights / Artist tools box
+  const ins = byText(main, /^view your insights$/i) || byText(main, /^artist tools$/i);
+  if (ins) {
+    let box = ins;
+    for (let i = 0; i < 10 && box.parentElement && box.parentElement !== main; i++) {
+      box = box.parentElement;
+      const t = box.textContent || '';
+      if (/artist tools/i.test(t) && /insights/i.test(t) && /you got|plays/i.test(t)) break;
+    }
+    box.classList.add('ccx-artistbox');
+  }
+  // 5) small black boxes around like / more buttons in the lists on the right
+  main.querySelectorAll('button, a[role=button]').forEach((b) => {
+    if (b.classList.contains('ccx-minibtn') || b.offsetWidth > 70 || b.offsetHeight > 50 || !b.offsetWidth) return;
+    let el = b;
+    for (let i = 0; i < 2 && el; i++, el = el.parentElement) {
+      const c = cssRgb(getComputedStyle(el).backgroundColor);
+      if (c && c.a > 0.85 && c.r + c.g + c.b < 90 && el.offsetWidth <= 110) { el.classList.add('ccx-minibtn'); break; }
+    }
+  });
+}
+setInterval(() => { try { pageFix(false); } catch (e) { console.error('[SCX page]', e); } }, 1500);
+document.addEventListener('click', () => setTimeout(() => { PAGE.dirty = true; }, 250), true);
+
 (function watchReactions() {
   if (!document.documentElement) return setTimeout(watchReactions, 50);
   reactObs.observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['class'], attributeOldValue: true });
