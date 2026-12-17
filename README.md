@@ -191,7 +191,7 @@ SCX Online only shares your nick, profile picture, what you're playing, your coi
 ---
 
 <p align="center">
-  <sub>Made with 🧡 by <b>W1CKIX</b><br>
+  <sub>By <b>W1CKIX</b><br>
   Not affiliated with SoundCloud. SoundCloud is a trademark of SoundCloud Global Limited.<br>
   Downloads only work for tracks where the artist allowed it.</sub>
 </p>
