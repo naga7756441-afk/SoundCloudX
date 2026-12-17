@@ -5,7 +5,7 @@
 <p align="center">
   <a href="../../releases/latest"><img src="https://img.shields.io/badge/Download_for_Windows-ff5500?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows"></a>
   &nbsp;
-  <img src="https://img.shields.io/badge/version-2.9.1-1a1a1f?style=for-the-badge" alt="v2.9.1">
+  <img src="https://img.shields.io/badge/version-2.9.2-1a1a1f?style=for-the-badge" alt="v2.9.2">
   <img src="https://img.shields.io/badge/price-free-1a1a1f?style=for-the-badge" alt="free">
 </p>
 
@@ -147,6 +147,8 @@ Run these once in *Supabase → SQL Editor*, in this order:
 
 ## 🆕 What's new
 
+**v2.9.2** — 🛠 The new SoundCloud Home really gets your theme now (it lives in embedded pages that SCX now reaches too).
+
 **v2.9.1** — 🎨 Works with the **new SoundCloud design**: the dark boxes get your glass, *Your likes* and *Trending by genre* use your theme color, small black buttons look clean, and the *Artist tools* box can be hidden (Visual → SoundCloud page).
 
 **v2.9.0** — 💼 **X Wallet** support: Online → *Link X Wallet* gives you a key for the new X Wallet app (your gifts, tickets, tags & frames, plus trades with other people).
@@ -191,7 +193,7 @@ SCX Online only shares your nick, profile picture, what you're playing, your coi
 ---
 
 <p align="center">
-  <sub>By <b>W1CKIX</b><br>
+  <sub>Made with 🧡 by <b>W1CKIX</b><br>
   Not affiliated with SoundCloud. SoundCloud is a trademark of SoundCloud Global Limited.<br>
   Downloads only work for tracks where the artist allowed it.</sub>
 </p>

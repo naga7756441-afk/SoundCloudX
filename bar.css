@@ -1542,5 +1542,6 @@ html.ccx-glass .ccx-solid.ccx-solid-top { background-color: rgba(var(--ccx-panel
 html.ccx-pagetint .ccx-tint { filter: var(--ccx-tf) !important; transition: filter .3s; }
 html.ccx-pagetint .ccx-tint .ccx-tint { filter: none !important; }
 html.ccx-hide-artist .ccx-artistbox { display: none !important; }
-html.ccx-pagetint .ccx-minibtn { background: rgba(255,255,255,.07) !important; border-radius: 9px !important; backdrop-filter: blur(6px); transition: background .15s; }
-html.ccx-pagetint .ccx-minibtn:hover { background: color-mix(in srgb, var(--ccx-accent, #ff5500) 30%, transparent) !important; }
+html.ccx-pagetint .soundBadge .sc-button-group .sc-button, html.ccx-pagetint .soundBadge .sc-button-secondary { background: rgba(255,255,255,.07) !important; border: 1px solid rgba(255,255,255,.08) !important; border-radius: 9px !important; backdrop-filter: blur(6px); transition: background .15s; }
+html.ccx-pagetint .soundBadge .sc-button-group .sc-button:hover { background: color-mix(in srgb, var(--ccx-accent, #ff5500) 30%, transparent) !important; }
+html.ccx-pagetint .soundBadge .sc-button-like.sc-button-selected { color: var(--ccx-accent, #ff5500) !important; }

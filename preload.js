@@ -2084,7 +2084,7 @@ const pageObs = new MutationObserver(() => { PAGE.dirty = true; });
 })();
 // the element whose OWN text is exactly this (a heading, a label)
 function byText(root, re) {
-  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const w = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let n = w.nextNode(); n; n = w.nextNode()) {
     if (re.test(n.nodeValue.trim()) && n.parentElement && !n.parentElement.closest('#cc-panel, #cc-store, #cc-studio')) return n.parentElement;
   }
@@ -2095,10 +2095,10 @@ function hslRgb(h, s, l) {
   const f = (n) => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)))));
   return [f(0), f(8), f(4)];
 }
-const bgImg = (el) => el.dataset.ccxBg || getComputedStyle(el).backgroundImage;
+const bgImg = (el) => el.dataset.ccxBg || el.ownerDocument.defaultView.getComputedStyle(el).backgroundImage;
 // the first color that is really colorful (orange, pink …) in a background
 function colorOf(el) {
-  const cs = getComputedStyle(el);
+  const cs = el.ownerDocument.defaultView.getComputedStyle(el);
   const list = [];
   const bc = cssRgb(cs.backgroundColor);
   if (bc && bc.a > 0.2) list.push(bc);
@@ -2119,7 +2119,7 @@ function tintEl(el, base) {
 }
 // a colored glow / gradient with pictures inside: change only the colors of the gradient itself
 function recolorBg(el) {
-  const orig = el.dataset.ccxBg || getComputedStyle(el).backgroundImage;
+  const orig = el.dataset.ccxBg || el.ownerDocument.defaultView.getComputedStyle(el).backgroundImage;
   if (!/rgba?\(/.test(orig)) return;
   el.dataset.ccxBg = orig;
   const a = hexHue(accentColor());
@@ -2134,82 +2134,97 @@ function recolorBg(el) {
   el.style.setProperty('background-image', out, 'important');
   el.classList.add('ccx-recolor');
 }
+// CSS that SCX puts INTO SoundCloud's new embedded pages (the Home feed and the "Hey …, you got … plays" box are iframes)
+const FRAME_CSS = `
+html.ccx-glass, html.ccx-glass body { background: transparent !important; }
+html.ccx-glass .ccx-solid { background-color: transparent !important; }
+html.ccx-glass .ccx-card { background-color: rgba(var(--ccx-panel, 18,18,18), .42) !important; backdrop-filter: blur(8px); }
+html.ccx-glass [class*="carousel-nav-overlay"] { background-image: none !important; }
+html.ccx-pagetint .ccx-tint { filter: var(--ccx-tf) !important; transition: filter .3s; }
+html.ccx-pagetint .ccx-tint .ccx-tint { filter: none !important; }
+html.ccx-pagetint .ccx-glow > * { opacity: 0 !important; }
+html.ccx-pagetint .ccx-glow { background: radial-gradient(closest-side, var(--ccx-accent, #ff5500), transparent) !important; }
+`;
+const gcs = (el, p) => el.ownerDocument.defaultView.getComputedStyle(el, p);
+// the documents to fix: the page itself + SoundCloud's own embedded pages (same site, so SCX may change them)
+function pageDocs() {
+  const out = [document];
+  document.querySelectorAll('iframe').forEach((f) => {
+    if (!/^https:\/\/soundcloud\.com\/n\//.test(f.src || '')) return;
+    let d = null;
+    try { d = f.contentDocument; } catch {}
+    if (d && d.body) out.push(d);
+  });
+  return out;
+}
+function frameSync(d) {
+  const top = document.documentElement, r = d.documentElement;
+  if (!d.getElementById('ccx-frame-css')) { const st = d.createElement('style'); st.id = 'ccx-frame-css'; st.textContent = FRAME_CSS; (d.head || r).append(st); }
+  r.classList.toggle('ccx-glass', top.classList.contains('ccx-glass'));
+  r.classList.toggle('ccx-pagetint', !!S.page.tint);
+  r.style.setProperty('--ccx-accent', accentColor());
+  r.style.setProperty('--ccx-panel', top.style.getPropertyValue('--ccx-panel') || '18,18,18');
+  // an embedded page with another color scheme than the page around it gets a solid black backdrop → use the same one
+  const cs = getComputedStyle(top).colorScheme || 'normal';
+  if (r.style.getPropertyValue('color-scheme') !== cs) r.style.setProperty('color-scheme', cs, 'important');
+}
+function fixDoc(d) {
+  const W = d.defaultView;
+  // 1) the black background + the grey cards → glass
+  d.body.querySelectorAll('*').forEach((el) => {
+    if (el.offsetWidth < 150 || el.offsetHeight < 50 || el.classList.contains('ccx-solid') || el.classList.contains('ccx-card')) return;
+    const cs = W.getComputedStyle(el);
+    const c = cssRgb(cs.backgroundColor);
+    if (!c || c.a < 0.85) return;
+    const sum = c.r + c.g + c.b;
+    if (d === document) { if (sum < 120 && el.offsetWidth >= 260 && el.offsetHeight >= 120 && !el.closest('#cc-panel, #cc-store, #cc-studio, .queue, .playControls')) el.classList.add('ccx-solid'); return; }
+    if (sum < 70) el.classList.add('ccx-solid');                       // rgb(18,18,18) page background
+    else if (sum < 160 && !/url\(/.test(cs.backgroundImage)) el.classList.add('ccx-card'); // rgb(39,39,39) cards (not covers)
+  });
+  if (!S.page.tint) return;
+  // 2) "Your likes": the orange gradient → theme color, the orange heart picture → theme color
+  const likes = byText(d.body, /^your likes$/i);
+  if (likes) {
+    let box = likes;
+    for (let i = 0; i < 6 && box.parentElement; i++) { if (/gradient/.test(bgImg(box))) break; box = box.parentElement; }
+    if (/gradient/.test(bgImg(box))) {
+      const base = colorOf(box);
+      recolorBg(box);
+      if (base) box.querySelectorAll('*').forEach((k) => { if (/url\(/.test(W.getComputedStyle(k).backgroundImage) && k.offsetWidth <= 120) tintEl(k, base); });
+    }
+  }
+  // 3) "Trending by genre": the chosen genre (pink) + the blurred glow behind the songs → theme color
+  const tr = byText(d.body, /^trending by genre$/i);
+  if (tr) {
+    const sec = tr.closest('section') || tr.parentElement.parentElement;
+    sec.querySelectorAll('*').forEach((el) => {
+      const cs = W.getComputedStyle(el);
+      if (/blur\(/.test(cs.filter) && parseFloat(cs.opacity) < 0.8 && el.offsetWidth > 200) { el.classList.add('ccx-glow'); return; }
+      if (el.children.length > 2 || el.offsetHeight > 60) return;
+      const c = colorOf(el);
+      if (c && !el.closest('.ccx-tint')) tintEl(el, c);
+    });
+  }
+}
 function pageFix(force) {
-  if (!S.page.tint) document.querySelectorAll('.ccx-recolor').forEach((e) => { e.style.removeProperty('background-image'); e.classList.remove('ccx-recolor'); });
+  if (!S.page.tint) pageDocs().forEach((d) => d.querySelectorAll('.ccx-recolor').forEach((e) => { e.style.removeProperty('background-image'); e.classList.remove('ccx-recolor'); }));
   const root = document.documentElement;
   root.classList.toggle('ccx-hide-artist', !!S.page.hideArtist);
   root.classList.toggle('ccx-pagetint', !!S.page.tint);
   if (!document.body) return;
-  if (!force && !PAGE.dirty && Date.now() - PAGE.last < 8000) return;
+  const docs = pageDocs();
+  docs.forEach((d) => { if (d !== document) frameSync(d); });
+  // the "Hey …, you got … plays" / Insights / Artist tools box is its own embedded page → hide its box on the right
+  document.querySelectorAll('iframe[src*="/n/embeds/credit-tracker"]').forEach((f) => {
+    (f.closest('.sidebarModule') || f.closest('.webiEmbeddedModule') || f.parentElement).classList.add('ccx-artistbox');
+  });
+  if (!force && !PAGE.dirty && Date.now() - PAGE.last < 4000) return;
   PAGE.dirty = false;
   PAGE.last = Date.now();
-  const main = document.querySelector('.l-container.l-content, #content, main') || document.body;
-  // 1) black boxes behind the page → glass (only big ones)
-  const ourGlass = main.matches('.l-container.l-content'); // SCX already puts glass on this one
-  let top = !ourGlass;
-  const solid = (el) => {
-    if (el.classList.contains('ccx-solid') || el.offsetWidth < 260 || el.offsetHeight < 120) return;
-    const c = cssRgb(getComputedStyle(el).backgroundColor);
-    if (c && c.a > 0.85 && c.r + c.g + c.b < 120) { el.classList.add('ccx-solid'); if (top) { el.classList.add('ccx-solid-top'); top = false; } }
-  };
-  for (let el = main; el && el !== document.body; el = el.parentElement) solid(el);
-  const q = [[main, 0]];
-  while (q.length) {
-    const [el, d] = q.shift();
-    if (d > 6) continue;
-    for (const ch of el.children) { if (ch.offsetWidth >= 260) { solid(ch); q.push([ch, d + 1]); } }
-  }
-  // 2) "Your likes" banner (orange) → theme color
-  const likes = byText(main, /^your likes$/i);
-  if (likes) {
-    let box = likes;
-    for (let i = 0; i < 6 && box.parentElement; i++) { const c = colorOf(box); if (c && box.offsetWidth > 200) break; box = box.parentElement; }
-    const c = colorOf(box);
-    if (c && S.page.tint) tintEl(box, c);
-  }
-  // 3) "Trending by genre": the chosen genre (pink) + the colored glow behind the songs → theme color
-  const tr = byText(main, /^trending by genre$/i);
-  if (tr) {
-    let sec = tr.parentElement;
-    for (let i = 0; i < 6 && sec && sec.querySelectorAll('a, button').length < 8; i++) sec = sec.parentElement;
-    if (sec) {
-      // only the part right under the heading (the section box can also hold other parts of the page)
-      const top = tr.getBoundingClientRect().top;
-      sec.querySelectorAll('a, button, li, div, span').forEach((el) => {
-        const y = el.getBoundingClientRect().top;
-        if (y < top || y > top + 700 || el.contains(tr)) return;
-        if (el.children.length > 3 && !/gradient/.test(getComputedStyle(el).backgroundImage)) return;
-        const c = colorOf(el);
-        if (!c) return;
-        const leaf = el.children.length === 0 || el.offsetHeight < 60;
-        if (!S.page.tint) return;
-        if (/gradient/.test(bgImg(el)) && el.children.length) recolorBg(el); // keep the covers inside as they are
-        else if (leaf) tintEl(el, c);
-      });
-    }
-  }
-  // 4) the "Hey …, you got … plays" / Insights / Artist tools box
-  const ins = byText(main, /^view your insights$/i) || byText(main, /^artist tools$/i);
-  if (ins) {
-    let box = ins;
-    for (let i = 0; i < 10 && box.parentElement && box.parentElement !== main; i++) {
-      box = box.parentElement;
-      const t = box.textContent || '';
-      if (/artist tools/i.test(t) && /insights/i.test(t) && /you got|plays/i.test(t)) break;
-    }
-    box.classList.add('ccx-artistbox');
-  }
-  // 5) small black boxes around like / more buttons in the lists on the right
-  main.querySelectorAll('button, a[role=button]').forEach((b) => {
-    if (b.classList.contains('ccx-minibtn') || b.offsetWidth > 70 || b.offsetHeight > 50 || !b.offsetWidth) return;
-    let el = b;
-    for (let i = 0; i < 2 && el; i++, el = el.parentElement) {
-      const c = cssRgb(getComputedStyle(el).backgroundColor);
-      if (c && c.a > 0.85 && c.r + c.g + c.b < 90 && el.offsetWidth <= 110) { el.classList.add('ccx-minibtn'); break; }
-    }
-  });
+  docs.forEach((d) => { try { fixDoc(d); } catch (e) { console.error('[SCX page]', e); } });
 }
 setInterval(() => { try { pageFix(false); } catch (e) { console.error('[SCX page]', e); } }, 1500);
+setInterval(() => { PAGE.dirty = true; }, 5000);
 document.addEventListener('click', () => setTimeout(() => { PAGE.dirty = true; }, 250), true);
 
 (function watchReactions() {
